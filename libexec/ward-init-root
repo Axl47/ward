@@ -69,6 +69,8 @@ st=$WARD_STATE/wards/$id
 # - Your Gradle home and Kotlin daemon folder are the ward's own, so wards share
 #   no Gradle locks or daemons; your gradle.properties and init.d are read-only
 #   over its home.
+# - /etc/ssh/ssh_config.d holds copies owned by the ward's root: OpenSSH refuses
+#   the host's, whose owner (root) is nobody in a ward.
 # Every folder above one of these that you could rename (whose parent is yours)
 # becomes a mount point too, or a ward could move it aside and put a forged copy
 # where the host looks.
@@ -194,6 +196,18 @@ lock_down() {
       [ ! -e "$rt/gradle/$f" ] || ro_over "$rt/gradle/$f" "$path/$f" || echo "ward: warning: could not mount your $f over the ward's Gradle home" >&2
     done
   done
+  # OpenSSH refuses a file `Include` pulls in unless root or you own it, and the host's
+  # root is nobody in a ward, so /etc/ssh/ssh_config.d would stop every ssh client. The
+  # ward gets read-only copies owned by its own root, as they were when it started.
+  local sshd=/etc/ssh/ssh_config.d
+  if [ -d "$sshd" ]; then
+    # umask 022: 0644 copies, whatever the unit's umask; ssh also refuses group-writable ones.
+    ( umask 022
+      exec 9<"$sshd" && mount -t tmpfs -o mode=0755,size=64k tmpfs "$sshd" || exit
+      for f in /proc/self/fd/9/*; do [ ! -f "$f" ] || cp -L --no-preserve=all -- "$f" "$sshd/${f##*/}" || exit; done
+      seal "$sshd"
+    ) || echo "ward: warning: could not copy $sshd into the ward, so ssh may refuse it there" >&2
+  fi
   # Yours holds a host daemon's state and token, so failing to show the ward's own is
   # not a warning: the ward gets an empty one instead, gone when it stops.
   [ -n "$adh_own" ] || {
