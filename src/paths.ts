@@ -20,8 +20,8 @@ export const DEFAULT_WORKTREES_DIR = join(T3_HOME, "worktrees");
 const T3_SETTINGS = join(T3_HOME, "userdata/settings.json");
 export const CONTROL_SOCKET = join(RUNTIME_DIR, "wardd.sock");
 /**
- * Where a ward finds wardd: of RUNTIME_DIR it sees only this folder, its own folder and
- * DEVICE_HOSTS_STUB (libexec/ward-init-root), and its `wardd.sock` links to `wardd.sock` in
+ * Where a ward finds wardd: of RUNTIME_DIR it sees only this folder and its own folder
+ * (libexec/ward-init-root), and its `wardd.sock` links to `wardd.sock` in
  * here, a hard link to CONTROL_SOCKET made whenever wardd starts. A folder, because a socket
  * file mounted into a ward would stay the one of the wardd that ran when the ward started.
  */
@@ -102,8 +102,6 @@ export const KOTLIN_DAEMON_DIR = join(env.XDG_DATA_HOME || join(home, ".local/sh
  * its own daemon and never meets another's.
  */
 export const AGENT_DEVICE_HOME = join(home, ".agent-device");
-/** What a ward sees as T3's agent-device configs (src/daemon.ts: prepareDeviceFolders; ward-init-root mounts it). */
-export const DEVICE_HOSTS_STUB = join(RUNTIME_DIR, "device-hosts");
 /** The build cache wardd serves to wards: one folder per project, of entries named by key. */
 export const BUILD_CACHE_DIR = join(STATE_DIR, "build-cache");
 

@@ -4,7 +4,6 @@
 // the Gradle build cache a project's wards share (src/gradle.ts), and gives each
 // ward an Android device of its own (src/device.ts).
 import { execFile, spawn, type ChildProcess } from "node:child_process";
-import { createHash } from "node:crypto";
 import { closeSync, constants, existsSync, fstatSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, utimesSync, watch, writeFileSync, type FSWatcher } from "node:fs";
 import { createServer as createHttpServer, request as httpRequest, type ClientRequest, type IncomingMessage, type ServerResponse } from "node:http";
 import { type Server, type Socket } from "node:net";
@@ -23,7 +22,6 @@ import {
   desktopStateDir,
   THREAD_WARDS_DIR,
   desktopUnitName,
-  DEVICE_HOSTS_STUB,
   GRADLE_SOURCE_HOME,
   KOTLIN_DAEMON_DIR,
   HOST_PORTS,
@@ -1310,21 +1308,15 @@ function forward(id: string, wardPort: number, client: Socket): void {
 // ── agent-device's config ────────────────────────────────────────────────────
 
 /**
- * Before a ward starts, what ward-init-root shows of T3's device folders. The command
- * T3's `device_open` returns lives in <T3 home>/userdata/device/targets, made here if
- * T3 hasn't yet, since one missing at the start stays missing in the ward. It names a
- * config in device/hosts, which holds the address and token of T3's device daemon; the
- * ward sees DEVICE_HOSTS_STUB there instead: only the local host's file, holding `{}`, so
- * the CLI starts a daemon of its own in the ward (docs/DESIGN.md: Devices), and a command
- * for a remote host finds no config. A failure is logged; the ward then shows neither.
+ * Before a ward starts, the T3 device folder ward-init-root shows: the command T3's
+ * `device_open` returns lives in <T3 home>/userdata/device/targets, made here if T3
+ * hasn't yet, since one missing at the start stays missing in the ward. The config it
+ * names, in device/hosts, ward-init-root stubs itself (docs/DESIGN.md: Devices). A
+ * failure is logged; the ward then shows no targets.
  */
 function prepareDeviceFolders(): void {
   try {
     mkdirSync(join(T3_HOME, "userdata/device/targets"), { recursive: true });
-    mkdirSync(DEVICE_HOSTS_STUB, { recursive: true });
-    // Annex names a host's config by its id's hash (AgentDeviceTarget.ts: agentDeviceConfigPath).
-    const local = `${createHash("sha256").update("local").digest("hex").slice(0, 24)}.json`;
-    if (!existsSync(join(DEVICE_HOSTS_STUB, local))) writeFileSync(join(DEVICE_HOSTS_STUB, local), "{}\n");
   } catch (error) {
     log(`could not prepare T3's device folders for wards: ${String(error)}`);
   }

@@ -34,8 +34,8 @@ st=$WARD_STATE/wards/$id
 #   the ward's own state folder (TMPDIR, Podman), its desktop's folder and its
 #   Podman socket's folder: the host trusts these files (it runs the checkout,
 #   sources the env file, reads the enable markers that set the host ports).
-# - Of Ward's runtime folder the ward sees only its own folder, wardd's socket
-#   (through control/) and device-hosts: other wards' folders and thread desktops'
+# - Of Ward's runtime folder the ward sees only its own folder and wardd's socket
+#   (through control/): other wards' folders and thread desktops'
 #   hold sockets (Podman's, a desktop's compositor and bus) that read-only doesn't
 #   stop a connection to. The folder itself is a tmpfs of the ward's, which the
 #   host never reads, so it stays writable there: ward-desktop names its desktop in it.
@@ -48,9 +48,9 @@ st=$WARD_STATE/wards/$id
 #   userdata (T3's keys and its database of every thread) except attachments and,
 #   in the T3 home Ward serves, read-only, the commands device_open returns
 #   (device/targets). The configs they name (device/hosts) hold the address and
-#   token of T3's device daemon; the ward sees only wardd's stub of the local
-#   host's, `{}`, so the CLI runs a daemon of its own in the ward (src/daemon.ts:
-#   prepareDeviceFolders). The served userdata is hidden even when it is a link.
+#   token of T3's device daemon; the ward sees only a stub of the local host's,
+#   `{}`, made here, so the CLI runs a daemon of its own in the ward. The served
+#   userdata is hidden even when it is a link.
 # - Miranda's store is hidden (the user's screen and terminal timeline, Glosses,
 #   every agent's commands, and the control file that turns recording on),
 #   except its `shell` folder, where the bash hook in a ward's terminal leaves
@@ -113,8 +113,7 @@ lock_down() {
   # hide_except DIR ENTRY...: an empty, read-only DIR showing only the ENTRY folders
   # (paths under DIR) it had, each as writable as before. An entry reached through a
   # link is left out: a ward can make a T3 home of its own (~/.t3-x) whose links the
-  # mount would follow to a folder hidden elsewhere. An ENTRY=SOURCE shows the folder
-  # SOURCE, one of wardd's, at ENTRY instead.
+  # mount would follow to a folder hidden elsewhere.
   hide_except() {
     local dir=$1 e src owner sub part
     shift
@@ -123,13 +122,9 @@ lock_down() {
     mount -t tmpfs -o mode=0755,size=64k tmpfs "$dir"
     chown "$owner" "$dir"
     for e in "$@"; do
-      if [[ $e == *=* ]]; then
-        src=${e#*=} e=${e%%=*}
-      else
-        sub=
-        for part in ${e//\// }; do sub=${sub:+$sub/}$part; [ ! -L "/proc/self/fd/9/$sub" ] || continue 2; done
-        src=/proc/self/fd/9/$e
-      fi
+      sub=
+      for part in ${e//\// }; do sub=${sub:+$sub/}$part; [ ! -L "/proc/self/fd/9/$sub" ] || continue 2; done
+      src=/proc/self/fd/9/$e
       if [ -d "$src" ]; then mkdir -p "$dir/$e"; mount --no-canonicalize --bind "$src" "$dir/$e"; fi
     done
     exec 9<&-
@@ -142,9 +137,9 @@ lock_down() {
     case $p in
       "$(readlink -f "$WARD_STATE")") hide_except "$p" images "wards/$id"; seal "$p/images" ;;
       "$(readlink -f "$WARD_RUNTIME")")
-        hide_except "$p" "$id" control device-hosts
+        hide_except "$p" "$id" control
         rw "$rt/desktop"; rw "$rt/podman"
-        for a in "$rt" "$p/control" "$p/device-hosts"; do [ ! -d "$a" ] || seal "$a"; done
+        for a in "$rt" "$p/control"; do [ ! -d "$a" ] || seal "$a"; done
         mount -o remount,bind,rw,nosuid,nodev "$p"
         ln -s control/wardd.sock "$p/wardd.sock"
         # Among what is gone: every thread's commands as `ward exec` records them (bin/ward:
@@ -161,10 +156,19 @@ lock_down() {
       # agent-device's CLI needs the commands device_open hands out (device/targets) and
       # the config each names (device/hosts), both read-only: T3 replaces files there
       # by renaming, so the folders are mounted, not the files. T3's configs hold its
-      # device daemon's address and token; the ward gets wardd's stub of the local host's, `{}`.
+      # device daemon's address and token, so the ward's device/hosts is made here, in
+      # hide_except's memory folder (briefly writable again), with only the local host's
+      # config as `{}`: the CLI then starts a daemon of its own in the ward. Annex names
+      # a host's config by the first 24 hex of its id's SHA-256 (AgentDeviceTarget.ts:
+      # agentDeviceConfigPath). Made here, not by wardd, so a ward has it whatever wardd's age.
       "$(readlink -f -- "$WARD_T3/userdata")")
-        hide_except "$p" attachments device/targets "device/hosts=$WARD_RUNTIME/device-hosts"
-        for a in "$p/device/targets" "$p/device/hosts"; do [ ! -d "$a" ] || seal "$a"; done ;;
+        hide_except "$p" attachments device/targets
+        [ ! -d "$p/device/targets" ] || seal "$p/device/targets"
+        mount -o remount,bind,rw "$p"
+        local hosts=$p/device/hosts local_id
+        local_id=$(printf local | sha256sum)
+        ( umask 022; mkdir -p "$hosts" && printf '{}\n' >"$hosts/${local_id:0:24}.json" )
+        seal "$p" ;;
       */userdata) hide_except "$p" attachments ;;
       "$adbkey" | "$adbpub")
         { mount --bind /dev/null "$p" && seal "$p"; } || { echo "ward: could not hide your adb key ($p), so the ward does not start" >&2; return 1; } ;;
